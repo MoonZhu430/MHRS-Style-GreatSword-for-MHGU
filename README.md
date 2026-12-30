@@ -8,13 +8,13 @@ True Charged Slash, Rage Slash, Surge Slash Combo and Silkbind attacks: Sunbreak
 
 | 加载器 / Loader | 下载 / Download | 源码 / Source |
 | --- | --- | --- |
-| [MHGUXX-Relink](https://github.com/MHRelink/MHGUXX-Relink) 0.30.0-preview · Windows x64 | [MHRS-Style-GreatSword-v1.0.0-Relink.zip](https://github.com/MoonZhu430/MHRS-Style-GreatSword-for-MHGU/releases/download/v1.0.0-Relink/MHRS-Style-GreatSword-v1.0.0-Relink.zip) | [构建说明 / Build notes](docs/BUILD.md) |
+| [MHGUXX-Relink](https://github.com/MHRelink/MHGUXX-Relink) 0.30.0-preview / [MHGURecomp](https://github.com/morerokk/MHGURecomp) 0.25.0 · Windows / Android | [MHRS-Style-GreatSword-v1.0.0-Relink.zip](https://github.com/MoonZhu430/MHRS-Style-GreatSword-for-MHGU/releases/download/v1.0.0-Relink/MHRS-Style-GreatSword-v1.0.0-Relink.zip) | [构建说明 / Build notes](docs/BUILD.md) |
 
 [发布页 / Releases](https://github.com/MoonZhu430/MHRS-Style-GreatSword-for-MHGU/releases) · MHGU 1.4.0
 
-GitHub 自动生成的 Source code 压缩包仅供开发使用，不能直接安装。
+GitHub 自动生成的 Source code 压缩包仅供开发使用，不能直接安装。文件名带 Relink，但同一个压缩包也适用于 MHGURecomp。
 
-GitHub's Source code archives are for developers and cannot be installed.
+GitHub's Source code archives are for developers and cannot be installed. The same ZIP also works on MHGURecomp despite its name.
 
 ## 中文
 
@@ -37,7 +37,7 @@ GitHub's Source code archives are for developers and cannot be installed.
 
 ### 安装与更新
 
-1. 退出游戏，备份存档（`%APPDATA%\MHGUXX-Relink\save\`）。移走本 MOD 的旧版和其他修改大剑动作的 MOD。
+1. 退出游戏，备份存档（Windows 版 Relink 在 `%APPDATA%\MHGUXX-Relink\save\`）。移走本 MOD 的旧版和其他修改大剑动作的 MOD。
 2. 解压，把 `MHRS-Style-GreatSword` 文件夹放进游戏的 `mods`。正确路径是 `mods\MHRS-Style-GreatSword\romfs\...`。不需要安装其他武器 MOD。
 3. 装备大剑，在道具箱「更改风格・狩技」选择「崛起风格」。按 A 编辑替换技，L/R 换书，X 进入大剑设置。
 4. 卸载时先换回原版风格并存档，再退出游戏，移走本文件夹。
@@ -58,12 +58,20 @@ GitHub's Source code archives are for developers and cannot be installed.
 
 选中替换技时，左侧会显示招式说明和按键。
 
+### 提示“冲突”怎么办
+
+和部分 MOD 同装时，MOD 管理界面可能显示本 MOD 有**文件冲突**。这通常只表示两个 MOD 带有同名文件，**不代表不能一起用**，实测可以正常运行。
+
+- **可以忽略**　提示的是 `common_*.arc`，例如与崛起风格太刀、崛起风格盾斧同装。这几个 MOD 改的菜单内容相同。
+- **需要二选一**　另一个 MOD 也修改大剑动作，或提示的是 `w00.arc`。
+- 如果提示冲突并且游戏里确实不正常，请先只保留本 MOD 测试，再逐个加回其他 MOD。
+
 ### 兼容与验证范围
 
 - **与原作的差异**　没有墙面跑和疾翔落地后的侧向滑行。猎人喊声用 GU 自带的。装备、怪物和伤害结算沿用 GU。空中蓄力速度、准星高度、部分光效大小和音量为自定值。选择崛起风格时隐藏狩技栏。
-- **兼容性**　可能与其他修改 w00、大剑动作或风格菜单的 MOD 冲突。风格列表最多 8 行，占满时「崛起风格」会占用炼金风格的位置，仅对大剑生效。与崛起风格太刀、盾斧同装时提示的 `common_*.arc` 冲突可以忽略，三者改的菜单内容相同。
-- **已验证**　Windows、Relink 0.30.0-preview 单人，并与 mhgu-sdk、GU Training、Frontier Weapons、崛起风格太刀 v1.40.0、崛起风格盾斧同装运行。
-- **未验证**　联机、安卓和其他 Recomp 版本。
+- **兼容性**　可能与其他修改 w00、大剑动作或风格菜单的 MOD 冲突。风格列表最多 8 行，占满时「崛起风格」会占用炼金风格的位置，仅对大剑生效。
+- **已验证**　Windows 和安卓端均可正常运行，Windows 使用 Relink 0.30.0-preview 与 Recomp 0.25.0。Windows 版 Relink 上与 mhgu-sdk、GU Training、Frontier Weapons、崛起风格太刀 v1.40.0、崛起风格盾斧同装运行。
+- **未验证**　联机，以及上述以外的加载器版本。
 
 ### 参考与致谢
 
@@ -86,7 +94,7 @@ GitHub's Source code archives are for developers and cannot be installed.
 
 ### Installation and updates
 
-1. Quit the game and back up your save (`%APPDATA%\MHGUXX-Relink\save\`). Remove older copies of this mod and other Great Sword movesets.
+1. Quit the game and back up your save (`%APPDATA%\MHGUXX-Relink\save\` for Relink on Windows). Remove older copies of this mod and other Great Sword movesets.
 2. Extract the ZIP and put the `MHRS-Style-GreatSword` folder into `mods`, giving `mods\MHRS-Style-GreatSword\romfs\...`. No other weapon mod is required.
 3. Equip a Great Sword and select Rise Style under Change Style/Arts at the Item Box. Press A to edit Switch Skills, L/R to change scrolls and X for settings.
 4. To uninstall, return to a stock style, save, quit and remove the folder.
@@ -105,12 +113,20 @@ GitHub's Source code archives are for developers and cannot be installed.
 | ZL+B when knocked away | Wirefall |
 | Hold X / press ZR in the air | Aerial charged slash / thrust |
 
+### If a conflict is shown
+
+The mod manager may report **file conflicts** between this mod and some others. This usually only means that both contain a file with the same name. **It does not mean they cannot be used together**, and they ran correctly in our tests.
+
+- **Safe to ignore**　`common_*.arc`, for example with Rise-Style Long Sword or Rise-Style Charge Blade. These mods contain the same menu edit.
+- **Choose one**　Another mod that changes Great Sword motions, or a conflict on `w00.arc`.
+- If a conflict is shown and something is wrong in the game, test with this mod alone, then add the others back one at a time.
+
 ### Compatibility and test coverage
 
 - **Differences**　No wall running or sideways landing slides. Hunter voices, equipment, monsters and damage resolution are GU's. Aerial charge speed, reticle height and some effect sizes and volumes are our own values. Hunter Arts are hidden while Rise Style is selected.
-- **Compatibility**　Other edits to w00, Great Sword motions or the style menu may conflict. The style list holds 8 rows. When it is full, Rise Style takes the Alchemy row for the Great Sword only. `common_*.arc` conflict notices with Rise-Style Long Sword and Charge Blade can be ignored; all three contain the same menu edit.
-- **Tested**　Single player on Windows with Relink 0.30.0-preview, also alongside mhgu-sdk, GU Training, Frontier Weapons, Rise-Style Long Sword v1.40.0 and Rise-Style Charge Blade.
-- **Untested**　Multiplayer, Android and other Recomp builds.
+- **Compatibility**　Other edits to w00, Great Sword motions or the style menu may conflict. The style list holds 8 rows. When it is full, Rise Style takes the Alchemy row for the Great Sword only.
+- **Tested**　Runs on Windows and Android, with Relink 0.30.0-preview and Recomp 0.25.0 used on Windows. On Relink for Windows it also ran alongside mhgu-sdk, GU Training, Frontier Weapons, Rise-Style Long Sword v1.40.0 and Rise-Style Charge Blade.
+- **Untested**　Multiplayer and loader versions other than those above.
 
 ### Credits
 
