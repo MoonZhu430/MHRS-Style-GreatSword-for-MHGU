@@ -1,0 +1,13 @@
+# game data, reference projects, build output and private work notes stay local
+/build/
+/refs/
+/scratch/
+/tools_ext/
+/notes/
+/PLAN-v2.md
+/开机先看这个-R8.0报告.md
+/release/*.zip
+/tools/r1/rszmhrise.json
+/tools/r1/data/
+__pycache__/
+*.pyc
