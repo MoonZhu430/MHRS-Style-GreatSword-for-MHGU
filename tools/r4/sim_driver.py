@@ -175,7 +175,10 @@ class Sim:
         elif nm == "INTENT": s.w(ACT + 0x14a0, s.want)
         elif nm == "LOCAL": ret = ACT
         elif nm == "REC": ret = EQ
-        elif nm == "CHRESET": s.fx.append("reset")
+        elif nm == "CHRESET":   # 0x2ad4dc: timer, level and the level already flashed
+            s.fx.append("reset")
+            # tests without the charge model write the level by hand and keep it
+            if getattr(s, "chmodel", 0): s.wf(ACT + 0x2b74, 0); s.u.mem_write(ACT + 0x2b72, bytes([s.u.mem_read(ACT + 0x2b72, 1)[0] & 0xc0]))
         elif nm == "CHTICK":
             s.chticks += 1
             if getattr(s, "chmodel", 0):
@@ -600,7 +603,7 @@ def sk_surge_late(s):
 def sk_surge_draw(s):
     sk(s, 4); s.request(16, 20); s.run(4, X); go(s, 366, 80, X); s.idle(); expect(s, [366, 378, 196, 1]); assert hv(s, "mot", "f", "mv") == [(366, 44, 48), (196, 34, 86)], s.hits
     s.trace, s.hits = [], []; s.request(16, 20); s.run(4, X); s.idle(); expect(s, [366, 195, 1]); assert len(s.hits) == 1
-    s.trace, s.hits = [], []; s.run(4, X); go(s, 195, 100, B, 3); s.run(20); s.run(20, X); s.idle(); expect(s, [195, 391, 366, 195, 1]); assert s.natives == 0 and [h["mot"] for h in s.hits] == [195, 366], s.hits
+    s.trace, s.hits = [], []; s.run(4, X); go(s, 195, 100, B, 3); s.run(20); s.stick = 100; s.run(20, X); s.stick = 0; s.idle(); expect(s, [195, 391, 366, 195, 1]); assert s.natives == 0 and [h["mot"] for h in s.hits] == [195, 366], s.hits
 def sk_surge_blow(s):
     sk(s, 4); s.run(4, X); go(s, 195, 80, X); go(s, 196, 70, X); s.until(197, 140); s.stick = 100; s.run(150, X); s.stick = 0; go(s, 105, 75, X); go(s, 123, 60, A); s.idle(); assert s.mots()[-5:] == [317, 123, 354, 198, 1], s.mots()
 def sk_live(s):
@@ -745,8 +748,8 @@ def wr_stance_charge(s):
     fresh(s); level(s, 0); to_rage(s, 5); s.run(10, X | ZL); assert s.mots()[-1] == 376, s.mots(); s.idle()
 def wr_stance_surge(s):
     sk(s, 12)
-    for k, m in ((X, [395, 197]), (A, [371, 200]), (X | A, [372, 203])):
-        fresh(s); level(s, 0); tapw(s); s.until(193, 5); parry(s); go(s, 190, 45, k); s.idle(); expect(s, [192, 193, 190] + m + [1])
+    for k, m, at in ((X, [370, 197], 45), (X, [395, 197], 55), (A, [371, 200], 45), (X | A, [372, 203], 45)):
+        fresh(s); level(s, 0); tapw(s); s.until(193, 5); parry(s); go(s, 190, at, k); s.idle(); expect(s, [192, 193, 190] + m + [1])
     assert s.hits[-1]["mv"] == 100, s.hits
 def wr_back(s):
     sk(s, 16); tapw(s, A); assert s.unhurt[-1][1] == 45; s.until(191, 50); assert timers(s)[1]; s.idle(); expect(s, [191, 1])
@@ -1088,6 +1091,76 @@ def da_random(s, seed, n):
         assert s.rf(ACT + 0x44) > s.floor_y - 1400, "under the floor"
     s.stick = 0; s.land = 0; s.idle(1500); s.run(60); assert s.natives == 0 and air_mode(s)[0] == 0 and s.u.mem_read(ACT + 0x3025, 1)[0] == 0, air_mode(s)
     assert s.rf(ACT + 0x14b0) == 1.0 and bytes(s.u.mem_read(BANK + 56, len(s.table) - 56)) == s.table[56:], "table"
+# --- R12.6 player feedback
+def model(s): s.chmodel = s.chgain = 1
+def lv(s): return s.u.mem_read(ACT + 0x2b72, 1)[0] & 7
+def r6_roll_ways(s):
+    # a roll out of any move goes where the stick points, without it ahead
+    for want in (0x5000, 0x9000, 0xd000):
+        fresh(s); s.h(ACT + 0xfec, 0x1000); s.want = 0x1000; s.run(60, X); s.until(102, 60); s.want = want; s.stick = 100; s.run(2, B); assert s.rh(ACT + 0x250a) == 6 and s.rh(ACT + 0xfec) == want, hex(s.rh(ACT + 0xfec)); s.stick = 0; s.run(20); s.idle()
+def r6_roll_true(s):
+    s.run(100, X); s.until(102, 60); s.stick = 100; s.run(150, X); s.until(105, 75); s.run(150, X); s.until(117, 172); s.want = s.rh(ACT + 0xfec) + 0x7000 & 0xffff; s.run(2, B)
+    assert s.rh(ACT + 0x250a) == 6 and s.rh(ACT + 0xfec) == s.want, s.mots(); s.stick = 0; s.run(20); s.idle(); y = s.rh(ACT + 0xfec)
+    s.trace = []; s.want = y + 0x4000 & 0xffff; s.run(60, X); s.until(102, 60); y = s.rh(ACT + 0xfec); s.run(3, B); assert s.rh(ACT + 0xfec) == y; s.idle()
+def r6_surge_roll(s):
+    for k, st, w in ((A, 0, [354, 198, 1]), (X, 100, [391, 366, 195, 1]), (X, 0, [318, 121, 1])):
+        sk(s, 4); fresh(s); s.run(4, X); go(s, 195, 100, B, 3); s.run(8 if k == A else 20); s.stick = st; s.run(4 if k == A else 20, k); s.stick = 0; s.idle(); expect(s, [195] + w)
+    assert s.natives == 0
+def r6_surge_leap(s, third=X, m=197):
+    # third hit, leap back, stick+X: the strong charge; X alone the first slash
+    if 1:
+        for st, w in ((100, [387, 114, 105, 1]), (0, [195, 1])):
+            sk(s, 20); fresh(s); s.run(4, X); go(s, 195, 80, X); s.until(196, 70); s.run(4, third); s.until(m, 152); tapw(s, A); s.until(191, 97); s.stick = st; s.run(90 if st else 4, X); s.stick = 0; s.idle(); assert s.mots()[-len(w) - 1:] == [191] + w, s.mots()
+def r6_surge_leap2(s): r6_surge_leap(s, A, 200)
+def r6_surge_leap3(s): r6_surge_leap(s, X | A, 203)
+def r6_swift(s):
+    # charge in the strong charge after the third hit runs 1.5 times as fast
+    model(s); sk(s, 4); s.run(4, X); go(s, 195, 80, X); go(s, 196, 70, X); s.until(197, 140); s.stick = 100; s.until(384, 32, X); a = s.rf(ACT + 0x2b74); s.run(20, X); assert abs(s.rf(ACT + 0x2b74) - a - 30) < .1, (a, s.rf(ACT + 0x2b74)); s.stick = 0; s.idle()
+def r6_keep(s, ways=((16, (388, 118, 117)),)):
+    # the level of the released slash comes along through the leap; let go at once
+    model(s)
+    for skill, ways in ways:
+        for hold, want in ((130, 3), (45, 1)):
+            sk(s, skill); fresh(s); s.hits = []; s.run(100, X); s.until(102, 60); s.stick = 100; s.run(4, X); s.until(114, 1, X) if hold > 100 else None; s.run(hold, X); s.until(105, 5); got = s.rh(ACT + 0x3058); L = LEVEL(s); s.stick = 0; s.until(105, 75); tapw(s, A); s.until(191, 97); s.run(4, X); assert s.mots()[-1] == ways[0], s.mots(); assert lv(s) == L, (lv(s), L); s.until(ways[2], 3); assert LEVEL(s) == L, (LEVEL(s), L); s.idle()
+def r6_keep_rage(s): r6_keep(s, ((18, (389, 155, 161)),))
+def r6_keep_strong(s):
+    model(s); sk(s, 16); s.run(100, X); s.until(102, 5); L = LEVEL(s); assert L; s.until(102, 60); tapw(s, A); s.until(191, 97); s.run(4, X); s.until(105, 3); assert LEVEL(s) == L; s.idle()
+def r6_keep_hold(s):
+    # leap out of a held charge: neither reset nor filled up
+    model(s); sk(s, 16); s.run(100, X); a, t = lv(s), s.rf(ACT + 0x2b74); assert a and t > 40; s.run(4, X | ZL | A); assert s.mots()[-1] == 186; s.until(114, 0, X); assert lv(s) == a and 0 < s.rf(ACT + 0x2b74) - t < 14, (a, t, lv(s), s.rf(ACT + 0x2b74)); s.idle()
+def r6_true_leap(s):
+    # true charge and rage slash: silkbinds from 170 / 120 on
+    sk(s, 16); s.run(100, X); s.until(102, 60); s.stick = 100; s.run(150, X); s.until(105, 75); s.run(150, X); s.stick = 0; s.until(117, 172); tapw(s, A); assert s.mots()[-1] == 191, s.mots(); go(s, 191, 97, X, 60); s.idle(); assert s.mots()[-5:] == [103, 104, 111, 102, 1], s.mots()
+def r6_wide_tackle(s):
+    for skill, m in ((0, 121), (1, 146)):
+        sk(s, skill); fresh(s); s.run(100, X); s.until(102, 60); s.run(5, X); s.until(123, 60); s.run(4, A); s.until(106, 84); s.run(4, A); assert s.mots()[-1] == m, s.mots(); s.idle()
+def r6_keep_full(s):
+    # GU's own thresholds (play logs): full charge at 113, over-charged from 128 on
+    s.chstep = (41, 82, 113, 128); model(s); sk(s, 16); s.run(128, X); s.until(102, 5); assert LEVEL(s) == 3, LEVEL(s); s.until(102, 60); tapw(s, A); s.until(191, 97); s.until(387, 40, X); assert lv(s) == 3; s.until(105, 60); assert LEVEL(s) == 3, LEVEL(s)
+    s.until(105, 75); tapw(s, A); s.until(191, 97); s.until(388, 30, X); s.until(117, 5); assert LEVEL(s) == 3, LEVEL(s); s.idle(); expect(s, [103, 104, 111, 102, 191, 387, 114, 105, 191, 388, 118, 117, 1])
+def r6_air_leap(s):
+    # 4248: landing of the aerial slash, leap back, X: the strong charge at the slash's level
+    sk(s, 16); ledge(s); s.run(2, X); s.until(105, 72); tapw(s, A); assert s.mots()[-1] == 191, s.mots(); go(s, 191, 97, X, 60); s.idle(); assert s.mots()[-4:] == [387, 114, 105, 1], s.mots()
+def r6_evade(s):
+    # surge: stick+X out of the swap's evade to the front goes in by 356
+    s.quest = 1; sk(s, 4); s.run(3); s.trace = []; s.run(2, ZL); s.run(6, ZL | X | A); s.until(619, 57); s.run(3, B); s.until(615, 72); s.want = s.rh(ACT + 0xfec); s.stick = 100; s.run(6, X); s.stick = 0; s.idle(); assert s.mots()[-4:] == [356, 366, 195, 1], s.mots()
+def r7_start(s):
+    # every way into a charge counts from Rise's own frame on, by one a frame; nothing before it
+    model(s); src = (Path(__file__).resolve().parents[2] / "plugin/src/driver.inc").read_text(encoding="utf-8")
+    want = {103: 10, 320: 30, 325: 30}; seen = {}
+    s.stick = 100
+    for _ in range(420):
+        if s.mots() and s.mots()[-1] in (102, 105): held = 0 if s.rf(ACT + 0x500) < 50 else X
+        else: held = X
+        if s.mots() and s.mots()[-1] in (111, 114): held = 0
+        s.run(1, held); m = s.mots()[-1] if s.mots() else 0; t = s.rf(ACT + 0x2b74)
+        if m in want: seen.setdefault(m, []).append((s.rf(ACT + 0x500), t))
+    for m, at in want.items():
+        assert m in seen, (m, s.mots()); v = seen[m]
+        assert all(t == 0 for f, t in v if f < at - 1), (m, v[:at + 3]); assert abs(v[-1][1] - (v[-1][0] - at)) <= 2, (m, v[-1])
+    s.stick = 0; s.idle()
+def LEVEL(s):
+    m = [l for _, l in s.log if "charge light off level=" in l]; return int(re.search(r"level=(\d)", m[-1])[1])
 def da_mash1(s): da_random(s, 41, 0)
 def da_mash2(s): da_random(s, 42, 39)
 def da_mash3(s): da_random(s, 43, 28)
@@ -1095,7 +1168,7 @@ def da_mash4(s): da_random(s, 44, 52)
 
 
 if __name__ == "__main__":
-    names = sys.argv[1:] or "tap_early tap_long hold_forever true_chain blow_chain tackle wide rise nagi chord roll draw grip hit hit_and_back refused missing stolen other_action style_off turning late_start early_press early_tackle no_native_frame roll_x roll_tackle roll_tackle_chain entry_19 slip early_release hit_r1 hit_true hit_tackle hit_stamp3 hit_nagi hit_plain hit_level_carry hit_no_shape hit_cut armor_tackle armor_cut armor_roll armor_chain armor_site feel_moves feel_true feel_loop feel_nofile feel_notready feel_foreign feel_cut feel_site swap_roll swap_roll_lost swap_sheathed swap_walk swap_other_length hit_wide tackle_stamp no_bind walk_out other_x light light_hit tempo mash1 mash2 mash3 mash4 sk_guard sk_guard_ways sk_guard2 sk_rage sk_rage_hurt sk_rage_back sk_rage_tackle sk_rage_nagi sk_surge sk_surge_charge sk_surge_late sk_surge_draw sk_surge_blow sk_live sk_feel sk_page sk_page_off sk_mash1 sk_mash2 sk_mash4 sk_mash7 sk_page5 sk_rows sk_rows_full sk_rows_pick sk_page_arts wr_adamant wr_rush wr_rush_light wr_shared wr_bugs wr_walk wr_sheathe wr_stance wr_stance_back wr_stance_charge wr_stance_surge wr_back wr_back_charge wr_back_surge wr_hit wr_arts wr_arts_hud wr_sheathe_ways wr_burst wr_hud wr_mash1 wr_mash2 wr_mash3 wr_stance_grant wr_render wr_silk wr_blade wr_turn he_miss he_miss_roll he_cliff he_void he_slash he_slash_hold he_dive he_none he_struck he_off he_ways air_x air_stick air_thrust air_leave air_refused air_mash1 air_mash2 air_mash3 da_high da_run da_low da_aim da_chain da_hang da_dodge da_slash da_charge3 no_panel da_thrust da_draw da_roll da_ledge da_wirefall da_recover da_sight da_swap da_swap_drawn da_evade da_off da_gate da_whisper da_focus da_mash1 da_mash2 da_mash3 da_mash4".split()
+    names = sys.argv[1:] or "tap_early tap_long hold_forever true_chain blow_chain tackle wide rise nagi chord roll draw grip hit hit_and_back refused missing stolen other_action style_off turning late_start early_press early_tackle no_native_frame roll_x roll_tackle roll_tackle_chain entry_19 slip early_release hit_r1 hit_true hit_tackle hit_stamp3 hit_nagi hit_plain hit_level_carry hit_no_shape hit_cut armor_tackle armor_cut armor_roll armor_chain armor_site feel_moves feel_true feel_loop feel_nofile feel_notready feel_foreign feel_cut feel_site swap_roll swap_roll_lost swap_sheathed swap_walk swap_other_length hit_wide tackle_stamp no_bind walk_out other_x light light_hit tempo mash1 mash2 mash3 mash4 sk_guard sk_guard_ways sk_guard2 sk_rage sk_rage_hurt sk_rage_back sk_rage_tackle sk_rage_nagi sk_surge sk_surge_charge sk_surge_late sk_surge_draw sk_surge_blow sk_live sk_feel sk_page sk_page_off sk_mash1 sk_mash2 sk_mash4 sk_mash7 sk_page5 sk_rows sk_rows_full sk_rows_pick sk_page_arts wr_adamant wr_rush wr_rush_light wr_shared wr_bugs wr_walk wr_sheathe wr_stance wr_stance_back wr_stance_charge wr_stance_surge wr_back wr_back_charge wr_back_surge wr_hit wr_arts wr_arts_hud wr_sheathe_ways wr_burst wr_hud wr_mash1 wr_mash2 wr_mash3 wr_stance_grant wr_render wr_silk wr_blade wr_turn he_miss he_miss_roll he_cliff he_void he_slash he_slash_hold he_dive he_none he_struck he_off he_ways air_x air_stick air_thrust air_leave air_refused air_mash1 air_mash2 air_mash3 da_high da_run da_low da_aim da_chain da_hang da_dodge da_slash da_charge3 no_panel da_thrust da_draw da_roll da_ledge da_wirefall da_recover da_sight da_swap da_swap_drawn da_evade da_off da_gate da_whisper da_focus r6_roll_ways r6_roll_true r6_surge_roll r6_surge_leap r6_surge_leap2 r6_surge_leap3 r6_swift r6_keep r6_keep_rage r6_keep_strong r6_keep_full r6_air_leap r6_evade r6_keep_hold r6_true_leap r6_wide_tackle r7_start da_mash1 da_mash2 da_mash3 da_mash4".split()
     fail = 0
     for n in names:
         s = None

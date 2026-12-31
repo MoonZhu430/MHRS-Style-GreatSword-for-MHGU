@@ -1,7 +1,7 @@
 """Zip for players and a source archive.  python plugin/build.py && python release/pack.py"""
 import zipfile, hashlib
 from pathlib import Path
-H = Path(__file__).resolve().parent; R = H.parent; V = "v1.0.0"
+H = Path(__file__).resolve().parent; R = H.parent; V = "v1.1.0"
 NAME = "MHRS-Style-GreatSword"
 rom = R / "build/RiseGreatSword/romfs"
 def write(out, items):

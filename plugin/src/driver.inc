@@ -94,6 +94,8 @@ enum {
     DS_ST_X, DS_ST_XJ, DS_ST_XL, DS_ST_T, DS_ST_G, DS_ST_TL, DS_ST_GL,
     /* X with the sword sheathed: let go early; standing (GU's own draw); X out of a roll with surge */
     DS_C1T, DS_DRAW, DS_V1R,
+    /* R12.6 surge: stick+X out of the scroll swap's evade; X soon after a blocked hit */
+    DS_V1E, DS_V3_E,
     /* R11 Hunting Edge: run-up; in the air (keep DS_HE_J..DS_FTL together, af_is): leap,
      * falling, spring off the blow; charged slash; charged thrust; plain thrust */
     DS_HE,
@@ -128,15 +130,24 @@ static const uint16_t dr_walk[DS_COUNT]={
 };
 /* motion frames in which a silkbind can follow (tools/r9/wires.py, CmdType 37;
  * end 0 = to the end of the clip). Charge holds are always open. */
-static const struct { uint8_t start,end; } dr_wires[DS_COUNT]={
+static const struct { uint16_t start,end; } dr_wires[DS_COUNT]={
     [DS_R1]={48,102},[DS_R2]={70,158},[DS_BLOW]={56,80},[DS_WIDE]={78,0},[DS_WIDEK]={78,104},
     [DS_NAGI]={112,174},[DS_RISE]={116,0},[DS_RISEK]={116,192},[DS_TACKLE1]={42,90},[DS_TACKLE2]={42,90},
-    [DS_STAMP]={132,0},[DS_GT1]={100,150},[DS_GT2]={100,150},[DS_RG]={120,0},[DS_V1D]={74,0},
+    [DS_STAMP]={132,0},[DS_GT1]={100,150},[DS_GT2]={100,150},[DS_R3]={170,300},[DS_RG]={120,300},[DS_V1D]={74,0},
     [DS_V1]={74,0},[DS_SW1]={75,0},[DS_RS1]={80,0},[DS_V2]={105,0},[DS_V2N]={105,0},
     [DS_SW2]={70,0},[DS_RS2]={80,0},[DS_RS2N]={80,0},[DS_V3]={150,0},[DS_SW3]={135,0},
     [DS_SW3N]={135,0},[DS_RS3]={150,0},[DS_SW2_C]={70,0},[DS_R2A]={70,158},
     [DS_HE_L]={160,0},[DS_LS]={40,0},[DS_AL]={70,0},[DS_TL]={50,0},[DS_FL]={22,147},
     [DS_WL]={90,0},[DS_WE]={90,0},[DS_SWAP]={70,0},[DS_EV_F]={70,0},[DS_EV_R]={70,0},[DS_EV_L]={70,0},[DS_EV_B]={70,0}
+};
+/* motion frame from which a way into a charge counts (GreatSwordAddTameTime.frame).
+ * Before it the sword is still on its way up; not listed = from the first frame. */
+static const uint8_t dr_tame[DS_COUNT]={
+    [DS_C1]=10,[DS_C1D]=26,[DS_RISE_C1]=20,
+    [DS_TO_C2]=30,[DS_TO_C2S]=24,[DS_TO_C2W]=48,[DS_TO_C2T]=28,[DS_T_C2]=50,
+    [DS_TO_C2V]=30,[DS_TO_C2H]=30,[DS_TO_C2R]=30,[DS_BK_C2]=30,
+    [DS_TO_C3]=30,[DS_TO_C3N]=30,[DS_TO_C3G]=18,
+    [DS_RG_2]=50,[DS_RG_N]=50,[DS_RG_T]=30,[DS_RG_G]=18
 };
 _Static_assert(DS_COUNT<DS_ROLL,"states fit in a byte");
 typedef struct {
@@ -164,6 +175,8 @@ static const DrState dr_states[DS_COUNT]={
  [DS_C1T]   ={301,DK_LINK,DS_R1,32,4,{{0}}},                            /* 3990 -> 3958 */
  [DS_DRAW]  ={2,DK_LINK,DS_C1,0,10,{{0}}},                              /* 2 wp_on, GU's clip */
  [DS_V1R]   ={391,DK_LINK,DS_V1D,45,0,{{0}}},                           /* 4134 -> 4133 */
+ [DS_V1E]   ={356,DK_LINK,DS_V1D,45,0,{{0}}},                           /* 4137 -> 4133 */
+ [DS_V3_E]  ={370,DK_LINK,DS_V3,44,0,{{0}}},                            /* 4158 -> 4146 */
  /* R11, air.inc decides what follows in the air */
  [DS_HE]    ={151,DK_LINK,DS_HE_J,0,0,{{0}}},                           /* 3839 */
  [DS_HE_J]  ={152,DK_LINK,DS_HE_F,0,10,{{0}}},                          /* 3840 */
@@ -260,7 +273,7 @@ static const DrState dr_states[DS_COUNT]={
  [DS_TO_WIDEK]={309,DK_LINK,DS_WIDEK,44,2,{{0}}},                       /* 3930 */
  [DS_TO_WIDEK2]={311,DK_LINK,DS_WIDEK,30,0,{{0}}},                      /* 3929 */
  [DS_WIDEK] ={106,DK_MOVE,DS_IDLE,0,0,{                                 /* 3927 */
-    {DC_XA,DS_TO_RISEK,80,104,8,10},{DC_X,DS_TO_C2S,80,104,8,10},
+    {DC_XA,DS_TO_RISEK,80,104,8,10},{DC_X,DS_TO_C2S,80,104,8,10},{DC_A,DS_TACKLE2,80,104,8,10},
     {DC_B,DS_ROLL,78,192,0,0}}},
  [DS_NAGI]  ={107,DK_MOVE,DS_IDLE,0,0,{                                 /* 3931 */
     {DC_X,DS_TO_C3N,112,162,50,40},{DC_B,DS_ROLL,152,224,0,0},
@@ -405,7 +418,9 @@ static struct {
     int turned;                  /* by the stick in this charge */
     float age_ok;                /* frame of the blocked-hit motion */
     uint16_t yaw;                /* heading at the start of the turn-around */
-    unsigned back,count;         /* what the leap back came from: 2, 3 = that charge is next; surge step */
+    unsigned back;               /* what the leap back came from: 2, 3 = that charge is next, at the same level */
+    unsigned count;              /* GreatSwordSetAttackCount: step of the combo, stays until the next one that sets it */
+    bool held,swift;             /* charge taken over by a leap back; strong charge out of the surge combo */
     unsigned zl,want,wait_wire;  /* silkbind input */
     bool parried,kept_charge,full,boost;
     bool hunt,lever,asked;       /* air.inc: after the Hunting Edge; stick at the spring; frame 30 seen */
@@ -434,6 +449,17 @@ static bool dr_charging(unsigned s){
         s==DS_WIDE_C1||s==DS_RISE_C1;
 }
 
+/* SetAttackCount on 290, 285/301, 276/295 and 4119-4127 */
+static unsigned dr_step(unsigned s){
+    if((s>=DS_C1&&s<=DS_R1)||(s>=DS_V1D&&s<=DS_RS1))return 1;
+    if(s==DS_C2L||s==DS_AD_L||s==DS_R2||s==DS_R2A||(s>=DS_V2_A&&s<=DS_RS2N))return 2;
+    if(s==DS_C3L||s==DS_R3||s==DS_RG_L||s==DS_RG_L2||s==DS_RG||(s>=DS_V3_A&&s<=DS_RS3))return 3;
+    return 0;
+}
+/* leaps out of a charge that is being held: 4229, 4231, 4233 */
+static bool dr_leap_hold(unsigned s){return s>=DS_BK_S&&s<=DS_BK_G;}
+static bool dr_stick(void){return dr.owner&&H(dr.owner,DR_STICK)>=50;}
+
 /* Switch skills (ConditionIsReplaceAttackTypeA/B/D in GreatSword.motfsm2). The
  * table above holds the standard moves; a chosen skill exchanges the target. */
 static unsigned dr_map(unsigned from,unsigned to){
@@ -442,15 +468,19 @@ static unsigned dr_map(unsigned from,unsigned to){
         unsigned n=surge?dr.count:0;
         if(to==DS_C1&&dr.back==2)return DS_BK_C2;
         if(to==DS_C1&&dr.back==3)return rage?DS_BK_RG:DS_BK_C3;
+        if(to==DS_C1&&n==3&&dr_stick())return DS_BK_C2;             /* 4235 -> 3952 */
         if(n==1||n==2)return to==DS_C1?(n==1?DS_V2_W:DS_V3_D):to==DS_TO_WIDE?(n==1?DS_SW2_D:DS_SW3_D):
             to==DS_TO_RISE?(n==1?DS_RS2_D:DS_RS3_D):to;
         from=DS_IDLE;
     }else if(from==DS_ST_OK){                           /* 4200, 4220, 4224, 4225 */
         bool late=dr.age_ok>=70.f;
         if(to==DS_ST_XJ&&dr.kept_charge)return rage?(late?DS_ST_GL:DS_ST_G):late?DS_ST_TL:DS_ST_T;
+        if(surge&&to==DS_ST_XJ&&dr.age_ok<50.f)return DS_V3_E;
         if(surge)return to==DS_ST_XJ?DS_V3_D:to==DS_TO_WIDE?DS_SW3_S:to==DS_TO_RISE?DS_RS3_S:to;
         return to==DS_ST_XJ&&late?DS_ST_XL:to;
-    }else if(from==DS_LS||from==DS_SWAP||(from>=DS_EV_F&&from<=DS_EV_B))from=DS_IDLE;                 /* 317-319 */
+    }else if(surge&&to==DS_C1&&from>=DS_EV_F&&from<=DS_EV_B&&dr.age_ok<91.f&&dr_stick())
+        return from==DS_EV_B?DS_V1R:DS_V1E;                 /* 2897-2900: 70-90 */
+    else if(from==DS_LS||from==DS_SWAP||(from>=DS_EV_F&&from<=DS_EV_B))from=DS_IDLE;                 /* 317-319 */
     else if(from==DS_AL&&!dr.hunt){if(to==DS_TO_C2)to=DS_TO_BLOW;}      /* 3873 has no stick+X */
     else if(from==DS_ST_END){
         if(to==DS_ST_X&&surge)return DS_V1;
@@ -636,14 +666,14 @@ static bool dr_backwards(Word a){
  * place of AddTameTime). GU's charge routine works the level out from the timer
  * and flashes when the level goes up, so the timer is wound forward until it
  * says 3. Bits 3-5 are the level already flashed: only the last one shows. */
-static void dr_charge_full(Word a){
-    B(a,DR_CH_LEVEL)=(uint8_t)((B(a,DR_CH_LEVEL)&~0x3f)|(2<<3));       /* level 0, flashed 2 */
-    for(unsigned t=0;t<=DR_CHARGE_MAX&&(B(a,DR_CH_LEVEL)&7)<3;t+=2){
+static void dr_charge_to(Word a,unsigned level){
+    B(a,DR_CH_LEVEL)=(uint8_t)((B(a,DR_CH_LEVEL)&~0x3f)|((level-1)<<3));       /* level 0, the one before flashed */
+    for(unsigned t=0;t<=DR_CHARGE_MAX&&(B(a,DR_CH_LEVEL)&7)<level;t+=2){
         F(a,DR_CH_TIME)=(float)t;
         call(DR_CH_TICK,a,0,0,0);
     }
     forge_log(1,"[gs] charge granted level=%u time=%u",B(a,DR_CH_LEVEL)&7,(unsigned)F(a,DR_CH_TIME));
-    if((B(a,DR_CH_LEVEL)&7)!=3)B(a,DR_CH_LEVEL)=(uint8_t)((B(a,DR_CH_LEVEL)&~7)|3);
+    if((B(a,DR_CH_LEVEL)&7)!=level)B(a,DR_CH_LEVEL)=(uint8_t)((B(a,DR_CH_LEVEL)&~7)|level);
 }
 
 static void dr_go(Word a,unsigned to,unsigned start,unsigned blend,bool aim){
@@ -666,7 +696,12 @@ static void dr_go(Word a,unsigned to,unsigned start,unsigned blend,bool aim){
         forge_log(1,"[gs] turned=%d added=%u",turned,add);
     }
     if(to==DS_IDLE){dr_exit(a,0,"end");return;}
-    if(to==DS_ROLL){dr_exit(a,6,"roll");return;}
+    if(to==DS_ROLL){
+        /* GU's roll (0x2cf8a4) goes the way the hunter faces; who asks for it turns him first */
+        if(H(a,DR_STICK)>=50){call(DR_INTENT,a,0,0,0);H(a,DR_YAW)=H(a,DR_WANT);}
+        dr_exit(a,6,"roll");
+        return;
+    }
     if(aim)dr_steer(a);
     /* The level is GU's, the one its flashes show (over-charging drops it back
      * to 2, as Rise's _LvOverDown does). It stays with the moves that follow
@@ -675,7 +710,12 @@ static void dr_go(Word a,unsigned to,unsigned start,unsigned blend,bool aim){
         dr.level=B(a,DR_CH_LEVEL)&7;
         if(dr.level>3)dr.level=3;
     }else if(to==DS_AD||to==DS_TO_BLOW||(to>=DS_TO_WIDE&&to<=DS_WIDEK)||(to>=DS_TO_RISE&&to<=DS_RISEK)||(to>=DS_V1D&&to<=DS_RS3))dr.level=0;
-    if(dr_charging(to)&&(!dr_charging(dr.state)||(to>=DS_BK_S&&to<=DS_BK_RG))){
+    /* X after a leap back out of a released charge: GreatSwordResetTameTimeKeepLv
+     * (3955, 3915, 4009). The level is there, letting go at once strikes with it. */
+    dr.held=from==DS_BK&&dr.back&&to>=DS_BK_C2&&to<=DS_BK_RG;
+    dr.swift=(to>=DS_TO_C2V&&to<=DS_TO_C2R)||(to==DS_BK_C2&&!dr.held)||(to==DS_C2L&&dr.swift);
+    if(dr_leap_hold(to))dr.turned=0;
+    if(dr_charging(to)&&!dr_charging(dr.state)){
         /* a blocked hit fills the charge at once (SetTameTime, 3982) */
         dr.full=from==DS_ST_OK;
         dr.turned=0;
@@ -688,7 +728,12 @@ static void dr_go(Word a,unsigned to,unsigned start,unsigned blend,bool aim){
     if(to==DS_RG_BACK)dr.yaw=H(a,DR_YAW);
     if(!dr_bind(a,to,start,blend)){dr_exit(a,0,"bind");return;}
     dr_glow(a,dr_charging(to));
-    if(dr.full&&from==DS_ST_OK&&dr_charging(to))dr_charge_full(a);
+    if(dr.full&&from==DS_ST_OK&&dr_charging(to))dr_charge_to(a,3);
+    if(dr.held&&dr.level){
+        dr_charge_to(a,dr.level);
+        dr.charge=F(a,DR_CH_TIME);
+    }
+    if(dr_step(to))dr.count=dr_step(to);
 }
 
 static void dr_unhurt(Word a,float frames);
@@ -816,9 +861,8 @@ static void dr_veer(Word a,unsigned to){
 static void dr_wire_begin(Word a,unsigned from,unsigned to){
     bool leap=to==DS_BK||(to>=DS_BK_S&&to<=DS_BK_G),hold=dr_charging(from);
     if(leap){
-        dr.back=from==DS_R1?2:from==DS_R2||from==DS_R2A?3:0;
-        dr.count=from==DS_V1D||from==DS_V1||from==DS_SW1||from==DS_RS1?1:
-            (from>=DS_V2_A&&from<=DS_RS2N)?2:from>=DS_V3_A&&from<=DS_RS3?3:0;
+        /* 4248 and 4250: also from the landings of the aerial slashes and the thrust */
+        dr.back=from==DS_R1||from==DS_AL||from==DS_TL||from==DS_WL||from==DS_WE?2:from==DS_R2||from==DS_R2A?3:0;
     }
     if(dr_stance(to))dr.kept_charge=hold;
     if(to==DS_HE)dr.hunt=true;
@@ -933,17 +977,24 @@ static void dr_update(Word a){
     if(dw_is(dr.state)){dw_update(a,held,edge,f);return;}
     if(dr_charging(dr.state)){
         bool air=af_charging(dr.state);
-        float quick=wb_focus()*(air?af_quick:1.f);
+        /* KyoTameTimeRateStyleChange 1.5 (user data): read as the strong charge that
+         * ends the surge combo. WireEscape...TameRate 0.05: the charge all but stands
+         * still in a leap out of it. 3915 and 4009 have no AddTameTime. */
+        float rate=air?af_quick:dr.swift?1.5f:dr_leap_hold(dr.state)?.05f:
+            dr.state==DS_BK_C3||dr.state==DS_BK_RG?0.f:1.f;
+        if(f<(float)dr_tame[dr.state])rate=0.f;
+        float quick=wb_focus()*rate;
         dr.charge+=quick;
         if((held&PAD_X)&&!af_is(dr.state))dr_charge_turn(a);
-        /* in the air level 3 stays: the hunter cannot let go before the ground is there */
-        if(dr.glow&&!dr.full&&!(air&&(B(a,DR_CH_LEVEL)&7)>=3)){
+        /* in the air level 3 stays: the hunter cannot let go before the ground is there;
+         * the same for a level brought along, until the link is over (GU drops it at 128) */
+        if(dr.glow&&!dr.full&&rate>0.f&&!((air||dr.held)&&(B(a,DR_CH_LEVEL)&7)>=3)){
             float before=F(a,DR_CH_TIME),step=dw_step(a);
             call(DR_CH_TICK,a,0,0,0);
             /* our Focus or the one on the equipment, whichever is stronger */
             float gain=F(a,DR_CH_TIME)-before;
-            if(air&&gain>0.f){gain*=af_quick;F(a,DR_CH_TIME)=before+gain;}
-            if(quick>1.f&&gain>0.f&&gain<step*quick)F(a,DR_CH_TIME)=before+step*quick;
+            if(rate!=1.f&&gain>0.f){gain*=rate;F(a,DR_CH_TIME)=before+gain;}
+            if(quick>rate&&gain>0.f&&gain<step*quick)F(a,DR_CH_TIME)=before+step*quick;
         }
     }
     if(dr.parried){
@@ -1045,7 +1096,8 @@ static unsigned dr_entry_std(Word n){
 static unsigned dr_entry_for(Word n){
     unsigned to=dr_entry_std(n);
     /* 3993, 4133: X with the sword sheathed or out of a roll */
-    if((skills&SK_SURGE)&&to==DS_C1&&n==41)return DS_V1R;
+    /* out of a roll X alone is the tackle, X with the stick the slash (237: 294, 4134) */
+    if((skills&SK_SURGE)&&to==DS_C1&&n==41)return H(local_actor(),DR_STICK)<50?dr_map(DS_IDLE,DS_TO_TACKLE):DS_V1R;
     if((skills&SK_SURGE)&&to==DS_C1&&n==20)return DS_V1D;
     if(to==DS_C1&&n==20)return DS_C1D;                              /* 118-120: on the move */
     return to?dr_map(DS_IDLE,to):to;
@@ -1098,6 +1150,7 @@ static Word dr_enter_bind(Word a){
         return dr.entered=true;
     }
     dr.zl=dr.want=0;dr.back=dr.count=0;dr.boost=dr.parried=dr.full=dr.kept_charge=false;
+    dr.held=dr.swift=false;dr.count=dr_step(to);
     dr.entered=dr_bind(a,to,0,blend);
     if(!dr.entered)dr_mot=0;
     else if(silk)dr_wire_begin(a,DS_IDLE,to);
@@ -1169,7 +1222,8 @@ static Word dr_tick(Word a,Word b,Word c,Word d){
     return dr_orig?dr_orig(a,b,c,d):0;
 }
 
-/* A pressed during a roll: tackle out of the roll, asked for by the player.
+/* A pressed during a roll. Surge combo: its first sweep, as in Rise (235-237 ->
+ * 4119). Charged combo: tackle out of the roll, asked for by the player.
  * Rise has it on X after a sideways roll (nodes 235/236 -> 291/292 -> 3921);
  * its lead-in clip 318 is used. GU's drawn roll always goes forward, so the
  * button is ours. X and X+A stay with GU's own
@@ -1182,10 +1236,10 @@ static bool dr_roll(Word a){
     if(pad_pressed()&PAD_A){if(!dr_roll_a)dr_roll_wait=0;dr_roll_a=1;}
     if(!dr_roll_a||++dr_roll_wait<=DR_CHORD||F(a,BR_CLOCK)<(float)DR_ROLL_FROM)return false;
     dr_roll_a=0;
-    dr_force=dr_map(DS_IDLE,DS_TO_TACKLE);
+    dr_force=dr_map(DS_IDLE,skills&SK_SURGE?DS_TO_WIDE:DS_TO_TACKLE);
     call(DR_REQUEST,a,16,DR_ENTRY,0);
     if(H(a,BR_GROUP)!=16){dr_force=0;return false;}
-    forge_log(1,"[gs] tackle from roll");
+    forge_log(1,"[gs] %s from roll",skills&SK_SURGE?"sweep":"tackle");
     return true;
 }
 
@@ -1249,5 +1303,5 @@ static void dr_install(void){
     static Patch walk_patch;
     slot_take(&walk_patch,walk,DR_WALK_ORIG,(void*)dr_walk_tick,&dr_walk_next,"walking");
     if(U(walk,0)!=(Word)(uintptr_t)dr_walk_tick)forge_log(2,"[wire] walk slot %x, silkbinds only from standing",U(walk,0));
-    forge_log(1,"[gs] R12.5 driver ready states=%u skills=%u",(unsigned)DS_COUNT-1,skills);
+    forge_log(1,"[gs] R12.7 driver ready states=%u skills=%u",(unsigned)DS_COUNT-1,skills);
 }
